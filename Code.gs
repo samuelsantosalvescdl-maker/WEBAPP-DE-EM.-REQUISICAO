@@ -338,15 +338,59 @@ function createAndStorePdf_(data) {
   const props = PropertiesService.getScriptProperties();
   const propertyKey = 'LAST_PDF_FILE_ID_' + data.nri;
   const oldFileId = props.getProperty(propertyKey);
+  const baseName = 'Requisição - ' + data.nri;
+  const exactName = baseName + '.pdf';
+  const warnings = [];
 
-  if (oldFileId) {
+  Logger.log('[PDF] propertyKey=' + propertyKey + ', oldFileId=' + oldFileId);
+
+  function tryDeleteFile_(fileId, sourceLabel) {
+    if (!fileId) return false;
+
     try {
-      const oldFile = DriveApp.getFileById(oldFileId);
-      oldFile.setTrashed(true);
+      if (typeof Drive !== 'undefined' && Drive.Files && typeof Drive.Files.remove === 'function') {
+        Drive.Files.remove(fileId);
+        Logger.log('[PDF] Arquivo removido via Drive.Files.remove (' + sourceLabel + '): ' + fileId);
+        return true;
+      }
+    } catch (advancedErr) {
+      Logger.log('[PDF] Falha ao remover via Drive.Files.remove (' + sourceLabel + '): ' + fileId + ' | ' + advancedErr);
+    }
+
+    try {
+      DriveApp.getFileById(fileId).setTrashed(true);
+      Logger.log('[PDF] Arquivo enviado para lixeira via DriveApp.setTrashed (' + sourceLabel + '): ' + fileId);
+      return true;
     } catch (trashErr) {
-      Logger.log('Não foi possível remover PDF anterior (' + oldFileId + '): ' + trashErr);
+      Logger.log('[PDF] Falha ao remover arquivo (' + sourceLabel + '): ' + fileId + ' | ' + trashErr);
+      warnings.push('Não foi possível remover arquivo antigo (' + sourceLabel + ').');
+      return false;
     }
   }
+
+  // Camada 1: exclusão pelo ID salvo em propriedade.
+  if (oldFileId) {
+    tryDeleteFile_(oldFileId, 'property');
+  }
+
+  // Camada 2: fallback forte por nome, apenas na pasta destino.
+  let deletedByNameCount = 0;
+  try {
+    const folderForCleanup = DriveApp.getFolderById(PDF_FOLDER_ID);
+    const files = folderForCleanup.getFiles();
+    while (files.hasNext()) {
+      const file = files.next();
+      const candidateName = file.getName();
+      if (candidateName === exactName || candidateName.indexOf(baseName) === 0) {
+        const removed = tryDeleteFile_(file.getId(), 'name-fallback');
+        if (removed) deletedByNameCount++;
+      }
+    }
+  } catch (cleanupErr) {
+    Logger.log('[PDF] Falha na varredura por nome na pasta destino: ' + cleanupErr);
+    warnings.push('Não foi possível concluir limpeza por nome dos PDFs antigos.');
+  }
+  Logger.log('[PDF] Quantidade removida por fallback de nome: ' + deletedByNameCount);
 
   const template = HtmlService.createTemplateFromFile('pdf_template');
   template.areaTrans = data.areaTrans;
@@ -355,11 +399,10 @@ function createAndStorePdf_(data) {
 
   const html = template.evaluate().getContent();
   const pdfBlob = Utilities.newBlob(html, 'text/html', 'tmp.html').getAs('application/pdf');
-  const fileName = 'Requisição - ' + data.nri;
-  pdfBlob.setName(fileName + '.pdf');
+  pdfBlob.setName(exactName);
 
   const folder = DriveApp.getFolderById(PDF_FOLDER_ID);
-  const createdFile = folder.createFile(pdfBlob).setName(fileName + '.pdf');
+  const createdFile = folder.createFile(pdfBlob).setName(exactName);
 
   let sharingWarning = '';
   try {
@@ -370,12 +413,14 @@ function createAndStorePdf_(data) {
   }
 
   props.setProperty(propertyKey, createdFile.getId());
+  Logger.log('[PDF] Novo arquivo criado: id=' + createdFile.getId() + ', name=' + createdFile.getName());
 
   return {
     fileId: createdFile.getId(),
     name: createdFile.getName(),
     url: createdFile.getUrl(),
-    sharingWarning: sharingWarning
+    sharingWarning: sharingWarning,
+    deletionWarning: warnings.join(' ')
   };
 }
 
