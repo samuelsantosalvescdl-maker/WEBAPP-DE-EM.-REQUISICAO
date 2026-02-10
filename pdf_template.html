@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        font-size: 12px;
+        color: #202124;
+      }
+      h1 {
+        font-size: 18px;
+        margin: 0 0 10px;
+      }
+      .meta {
+        margin-bottom: 12px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        border: 1px solid #dadce0;
+        padding: 6px;
+        text-align: left;
+      }
+      th {
+        background: #f1f3f4;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Registro de Envio</h1>
+    <div class="meta">
+      <div><strong>Área de Transferência:</strong> <?= areaTrans ?></div>
+      <div><strong>NRI:</strong> <?= nri ?></div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Cod</th>
+          <th>Nome</th>
+          <th>Un</th>
+          <th>Multiplo</th>
+          <th>Pedido</th>
+        </tr>
+      </thead>
+      <tbody>
+        <? for (var i = 0; i < items.length; i++) { ?>
+          <tr>
+            <td><?= items[i].cod ?></td>
+            <td><?= items[i].nome ?></td>
+            <td><?= items[i].un ?></td>
+            <td><?= items[i].multiplo === null ? '' : items[i].multiplo ?></td>
+            <td><?= items[i].pedido ?></td>
+          </tr>
+        <? } ?>
+      </tbody>
+    </table>
+  </body>
+</html>
