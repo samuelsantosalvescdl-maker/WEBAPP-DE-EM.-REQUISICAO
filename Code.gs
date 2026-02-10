@@ -95,10 +95,19 @@ function getReqItemsByNri(nri) {
 }
 
 function registerEnvio(payload) {
-  const lock = LockService.getDocumentLock();
-  lock.waitLock(30000);
+  let lock = null;
 
   try {
+    try {
+      // Prioriza document lock (requisito), mas em Web App standalone ele pode não estar disponível.
+      lock = LockService.getDocumentLock();
+      lock.waitLock(30000);
+    } catch (docLockErr) {
+      lock = LockService.getScriptLock();
+      lock.waitLock(30000);
+      Logger.log('Fallback para ScriptLock em registerEnvio: ' + docLockErr);
+    }
+
     if (!payload) {
       return fail_('Payload obrigatório para registrar envio.');
     }
@@ -173,7 +182,9 @@ function registerEnvio(payload) {
   } catch (err) {
     return fail_('Falha ao registrar envio.', err);
   } finally {
-    lock.releaseLock();
+    if (lock) {
+      lock.releaseLock();
+    }
   }
 }
 
