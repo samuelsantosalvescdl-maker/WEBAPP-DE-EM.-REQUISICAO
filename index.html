@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Registro de Envio</title>
+    <style>
+      :root {
+        --bg: #f6f8fb;
+        --card: #ffffff;
+        --text: #202124;
+        --muted: #5f6368;
+        --line: #dadce0;
+        --primary: #1a73e8;
+        --danger: #d93025;
+        --ok: #137333;
+      }
+
+      body {
+        margin: 0;
+        font-family: Arial, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+      }
+
+      .app {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 16px;
+      }
+
+      .header {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 12px;
+        display: grid;
+        grid-template-columns: 1fr 1fr auto;
+        gap: 12px;
+        align-items: end;
+      }
+
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      label {
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      input[list] {
+        height: 38px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 0 10px;
+      }
+
+      input[list]:disabled {
+        background: #f1f3f4;
+      }
+
+      .btn {
+        height: 38px;
+        border: none;
+        border-radius: 8px;
+        padding: 0 16px;
+        background: var(--primary);
+        color: white;
+        cursor: pointer;
+      }
+
+      .btn:disabled {
+        background: #b9c5d8;
+        cursor: not-allowed;
+      }
+
+      .status {
+        margin: 10px 2px;
+        min-height: 20px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .error {
+        color: var(--danger);
+      }
+
+      .success {
+        color: var(--ok);
+      }
+
+      .table-card {
+        margin-top: 12px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--card);
+        overflow: hidden;
+      }
+
+      .table-container {
+        max-height: calc(100vh - 240px);
+        overflow: auto;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+
+      thead th {
+        position: sticky;
+        top: 0;
+        background: #f1f3f4;
+        z-index: 10;
+        border-bottom: 1px solid var(--line);
+      }
+
+      th, td {
+        padding: 10px;
+        text-align: left;
+        border-bottom: 1px solid #eceff1;
+        font-size: 14px;
+      }
+
+      td input[type='text'] {
+        width: 120px;
+        height: 32px;
+        padding: 0 8px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+      }
+
+      .row-msg {
+        display: block;
+        margin-top: 4px;
+        font-size: 11px;
+        min-height: 14px;
+      }
+
+      .exception-btn {
+        margin-top: 6px;
+        border: 1px solid #fbbc04;
+        background: #fff8e1;
+        color: #7c5f00;
+        border-radius: 6px;
+        padding: 4px 8px;
+        font-size: 11px;
+        cursor: pointer;
+      }
+
+      .exception-active {
+        color: #7c5f00;
+        font-size: 11px;
+        margin-left: 6px;
+        font-weight: bold;
+      }
+
+      .modal {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.4);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        z-index: 100;
+      }
+
+      .modal.open {
+        display: flex;
+      }
+
+      .modal-card {
+        background: white;
+        border-radius: 12px;
+        padding: 16px;
+        width: min(520px, calc(100vw - 24px));
+      }
+
+      .modal-card a {
+        word-break: break-all;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <div class="header">
+        <div class="field">
+          <label for="areaInput">Área de Transferência</label>
+          <input id="areaInput" list="areaOptions" autocomplete="off" />
+          <datalist id="areaOptions"></datalist>
+        </div>
+
+        <div class="field">
+          <label for="nriInput">NRI</label>
+          <input id="nriInput" list="nriOptions" autocomplete="off" disabled />
+          <datalist id="nriOptions"></datalist>
+        </div>
+
+        <button id="registerBtn" class="btn" disabled>Registrar envio</button>
+      </div>
+
+      <div id="status" class="status">Carregando...</div>
+
+      <div id="tableCard" class="table-card" style="display: none">
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Cod</th>
+                <th>Nome</th>
+                <th>Un</th>
+                <th>Multiplo</th>
+                <th>Pedido</th>
+              </tr>
+            </thead>
+            <tbody id="itemsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div id="resultModal" class="modal">
+      <div class="modal-card">
+        <h3>PDF gerado</h3>
+        <p>
+          Link do arquivo:
+          <a id="pdfLink" href="#" target="_blank" rel="noopener noreferrer"></a>
+        </p>
+        <p id="pdfWarning" class="status"></p>
+        <button id="modalOkBtn" class="btn">OK</button>
+      </div>
+    </div>
+
+    <script>
+      const state = {
+        areaOptions: [],
+        nriOptions: [],
+        selectedArea: '',
+        selectedNri: '',
+        items: [],
+        loading: false,
+        pendingResetAfterModal: false
+      };
+
+      const areaInput = document.getElementById('areaInput');
+      const nriInput = document.getElementById('nriInput');
+      const areaDatalist = document.getElementById('areaOptions');
+      const nriDatalist = document.getElementById('nriOptions');
+      const registerBtn = document.getElementById('registerBtn');
+      const statusEl = document.getElementById('status');
+      const tableCard = document.getElementById('tableCard');
+      const itemsBody = document.getElementById('itemsBody');
+      const resultModal = document.getElementById('resultModal');
+      const pdfLink = document.getElementById('pdfLink');
+      const pdfWarning = document.getElementById('pdfWarning');
+      const modalOkBtn = document.getElementById('modalOkBtn');
+
+      document.addEventListener('DOMContentLoaded', init);
+      areaInput.addEventListener('change', onAreaChange);
+      areaInput.addEventListener('blur', validateAreaInput);
+      nriInput.addEventListener('change', onNriChange);
+      nriInput.addEventListener('blur', validateNriInput);
+      registerBtn.addEventListener('click', onRegister);
+      modalOkBtn.addEventListener('click', closeModalAndMaybeReset);
+
+      function init() {
+        setLoading(true, 'Carregando dados iniciais...');
+        google.script.run
+          .withSuccessHandler(handleInitialData)
+          .withFailureHandler((err) => onBackendError('Falha inesperada no carregamento inicial.', err))
+          .getInitialData();
+      }
+
+      function handleInitialData(resp) {
+        setLoading(false);
+        if (!resp || !resp.ok) {
+          setStatus(resp?.message || 'Falha ao carregar áreas.', true);
+          return;
+        }
+
+        state.areaOptions = resp.details?.areaOptions || [];
+        renderDatalist(areaDatalist, state.areaOptions);
+        setStatus('Selecione Área de Transferência e NRI.');
+      }
+
+      function onAreaChange() {
+        const valid = validateAreaInput();
+        resetAfterArea();
+
+        if (!valid) {
+          return;
+        }
+
+        state.selectedArea = areaInput.value.trim();
+        setLoading(true, 'Carregando NRIs...');
+        google.script.run
+          .withSuccessHandler((resp) => {
+            setLoading(false);
+            if (!resp || !resp.ok) {
+              setStatus(resp?.message || 'Falha ao carregar NRIs.', true);
+              return;
+            }
+
+            state.nriOptions = resp.details?.nriOptions || [];
+            renderDatalist(nriDatalist, state.nriOptions);
+            nriInput.disabled = false;
+            setStatus(
+              state.nriOptions.length > 0
+                ? 'Selecione um NRI.'
+                : 'Nenhum NRI disponível para esta área (todas linhas J devem estar vazias).',
+              state.nriOptions.length === 0
+            );
+          })
+          .withFailureHandler((err) => onBackendError('Erro ao buscar NRIs.', err))
+          .getNriOptions(state.selectedArea);
+      }
+
+      function onNriChange() {
+        const valid = validateNriInput();
+        clearItems();
+
+        if (!valid) {
+          return;
+        }
+
+        state.selectedNri = nriInput.value.trim();
+        setLoading(true, 'Carregando itens do NRI...');
+        google.script.run
+          .withSuccessHandler((resp) => {
+            setLoading(false);
+            if (!resp || !resp.ok) {
+              setStatus(resp?.message || 'Falha ao carregar itens.', true);
+              return;
+            }
+            state.items = (resp.details?.items || []).map((item, idx) => createUiItem(item, idx));
+            renderItems();
+            updateRegisterButtonState();
+            setStatus(state.items.length > 0 ? 'Preencha todos os Pedidos para registrar.' : 'NRI sem itens.', state.items.length === 0);
+          })
+          .withFailureHandler((err) => onBackendError('Erro ao buscar itens.', err))
+          .getReqItemsByNri(state.selectedNri);
+      }
+
+      function validateAreaInput() {
+        const value = areaInput.value.trim();
+        if (!value) {
+          return false;
+        }
+        if (!state.areaOptions.includes(value)) {
+          areaInput.value = '';
+          setStatus('Área inválida. Selecione um valor existente.', true);
+          return false;
+        }
+        return true;
+      }
+
+      function validateNriInput() {
+        const value = nriInput.value.trim();
+        if (!value) {
+          return false;
+        }
+        if (!state.nriOptions.includes(value)) {
+          nriInput.value = '';
+          setStatus('NRI inválido. Selecione um valor existente.', true);
+          return false;
+        }
+        return true;
+      }
+
+      function createUiItem(raw, idx) {
+        return {
+          id: idx,
+          cod: raw.cod ?? '',
+          nome: raw.nome ?? '',
+          un: raw.un ?? '',
+          multiploRaw: raw.multiplo,
+          multiploNum: parseLocaleNumber(raw.multiplo),
+          pedidoInput: '',
+          pedidoNum: null,
+          exceptionActive: false,
+          error: 'Pedido obrigatório.'
+        };
+      }
+
+      function renderItems() {
+        itemsBody.innerHTML = '';
+        tableCard.style.display = state.items.length ? 'block' : 'none';
+
+        state.items.forEach((item) => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${escapeHtml(item.cod)}</td>
+            <td>${escapeHtml(item.nome)}</td>
+            <td>${escapeHtml(item.un)}</td>
+            <td>${escapeHtml(item.multiploRaw ?? '')}</td>
+            <td>
+              <input type="text" inputmode="decimal" data-id="${item.id}" placeholder="0" />
+              <button class="exception-btn" data-exception-id="${item.id}">Exceção</button>
+              <span class="exception-active" data-exception-label="${item.id}" style="display:none">Exceção ativa</span>
+              <span class="row-msg error" data-msg="${item.id}">${escapeHtml(item.error)}</span>
+            </td>
+          `;
+          itemsBody.appendChild(tr);
+        });
+
+        itemsBody.querySelectorAll('input[data-id]').forEach((el) => {
+          el.addEventListener('input', onPedidoInput);
+          el.addEventListener('blur', onPedidoBlur);
+        });
+
+        itemsBody.querySelectorAll('button[data-exception-id]').forEach((el) => {
+          el.addEventListener('click', onExceptionToggle);
+        });
+      }
+
+      function onPedidoInput(ev) {
+        const id = Number(ev.target.getAttribute('data-id'));
+        const item = state.items.find((x) => x.id === id);
+        if (!item) return;
+
+        item.pedidoInput = ev.target.value;
+        validateItem(item);
+        updateItemFeedback(item);
+        updateRegisterButtonState();
+      }
+
+      function onPedidoBlur(ev) {
+        const id = Number(ev.target.getAttribute('data-id'));
+        const item = state.items.find((x) => x.id === id);
+        if (!item) return;
+
+        if (item.pedidoNum !== null) {
+          ev.target.value = formatLocaleNumber(item.pedidoNum);
+          item.pedidoInput = ev.target.value;
+        }
+      }
+
+      function onExceptionToggle(ev) {
+        ev.preventDefault();
+        const id = Number(ev.target.getAttribute('data-exception-id'));
+        const item = state.items.find((x) => x.id === id);
+        if (!item) return;
+
+        item.exceptionActive = !item.exceptionActive;
+        validateItem(item);
+        updateItemFeedback(item);
+        updateRegisterButtonState();
+      }
+
+      function validateItem(item) {
+        const text = (item.pedidoInput || '').trim();
+        if (!text) {
+          item.pedidoNum = null;
+          item.error = 'Pedido obrigatório.';
+          item.valid = false;
+          return;
+        }
+
+        const parsed = parseLocaleNumber(text);
+        if (parsed === null || Number.isNaN(parsed)) {
+          item.pedidoNum = null;
+          item.error = 'Número inválido.';
+          item.valid = false;
+          return;
+        }
+
+        if (parsed < 0) {
+          item.pedidoNum = parsed;
+          item.error = 'Não pode ser negativo.';
+          item.valid = false;
+          return;
+        }
+
+        if (!hasMax3Decimals(parsed)) {
+          item.pedidoNum = parsed;
+          item.error = 'Máx. 3 casas decimais.';
+          item.valid = false;
+          return;
+        }
+
+        const m = item.multiploNum;
+        if (m === null || Number.isNaN(m) || m === 0) {
+          item.pedidoNum = parsed;
+          item.error = '';
+          item.valid = true;
+          return;
+        }
+
+        if (m < 0) {
+          item.pedidoNum = parsed;
+          item.error = 'Múltiplo inválido na base.';
+          item.valid = false;
+          return;
+        }
+
+        const ratio = parsed / m;
+        const isMultiple = Math.abs(ratio - Math.round(ratio)) < 1e-9;
+        if (!isMultiple && !item.exceptionActive) {
+          item.pedidoNum = parsed;
+          item.error = `Deve ser múltiplo de ${formatLocaleNumber(m)} ou usar Exceção.`;
+          item.valid = false;
+          return;
+        }
+
+        item.pedidoNum = parsed;
+        item.error = '';
+        item.valid = true;
+      }
+
+      function updateItemFeedback(item) {
+        const msg = itemsBody.querySelector(`[data-msg='${item.id}']`);
+        const label = itemsBody.querySelector(`[data-exception-label='${item.id}']`);
+        if (msg) {
+          msg.textContent = item.error || '';
+          msg.classList.toggle('error', !!item.error);
+          msg.classList.toggle('success', !item.error);
+        }
+        if (label) {
+          label.style.display = item.exceptionActive ? 'inline' : 'none';
+        }
+      }
+
+      function updateRegisterButtonState() {
+        const hasItems = state.items.length > 0;
+        const allFilled = hasItems && state.items.every((it) => (it.pedidoInput || '').trim() !== '');
+        const allValid = hasItems && state.items.every((it) => it.valid === true);
+
+        registerBtn.disabled = !(allFilled && allValid);
+        if (!hasItems) {
+          registerBtn.title = 'Carregue um NRI para habilitar.';
+        } else if (!allFilled) {
+          registerBtn.title = 'Preencha todos os campos Pedido.';
+        } else if (!allValid) {
+          registerBtn.title = 'Corrija validações pendentes.';
+        } else {
+          registerBtn.title = '';
+        }
+      }
+
+      function onRegister() {
+        if (registerBtn.disabled || state.loading) return;
+
+        const payload = {
+          areaTrans: state.selectedArea,
+          nri: state.selectedNri,
+          items: state.items.map((item) => ({
+            cod: item.cod,
+            nome: item.nome,
+            un: item.un,
+            multiplo: item.multiploRaw,
+            pedido: item.pedidoNum,
+            exceptionActive: item.exceptionActive
+          }))
+        };
+
+        setLoading(true, 'Registrando envio e gerando PDF...');
+        google.script.run
+          .withSuccessHandler((resp) => {
+            setLoading(false);
+            if (!resp || !resp.ok) {
+              setStatus(resp?.message || 'Falha ao registrar envio.', true);
+              return;
+            }
+
+            setStatus(resp.message || 'Envio registrado com sucesso.', false, true);
+            openModal(resp.details?.pdfUrl || '#', resp.details?.sharingWarning || '');
+            state.pendingResetAfterModal = true;
+          })
+          .withFailureHandler((err) => onBackendError('Erro inesperado no registro.', err))
+          .registerEnvio(payload);
+      }
+
+      function openModal(url, warning) {
+        pdfLink.href = url;
+        pdfLink.textContent = url;
+        pdfWarning.textContent = warning || '';
+        pdfWarning.className = warning ? 'status error' : 'status';
+        resultModal.classList.add('open');
+      }
+
+      function closeModalAndMaybeReset() {
+        resultModal.classList.remove('open');
+        if (state.pendingResetAfterModal) {
+          resetAll();
+          state.pendingResetAfterModal = false;
+          setStatus('Envio finalizado. Selecione uma nova área.', false, true);
+        }
+      }
+
+      function resetAfterArea() {
+        state.selectedArea = '';
+        state.selectedNri = '';
+        state.nriOptions = [];
+        nriInput.value = '';
+        nriInput.disabled = true;
+        renderDatalist(nriDatalist, []);
+        clearItems();
+      }
+
+      function clearItems() {
+        state.items = [];
+        itemsBody.innerHTML = '';
+        tableCard.style.display = 'none';
+        updateRegisterButtonState();
+      }
+
+      function resetAll() {
+        areaInput.value = '';
+        nriInput.value = '';
+        resetAfterArea();
+      }
+
+      function setLoading(loading, text) {
+        state.loading = !!loading;
+        areaInput.disabled = loading;
+        nriInput.disabled = loading || !state.selectedArea;
+        registerBtn.disabled = true;
+        if (loading) {
+          setStatus(text || 'Carregando...');
+        } else {
+          updateRegisterButtonState();
+        }
+      }
+
+      function setStatus(text, isError = false, isSuccess = false) {
+        statusEl.textContent = text || '';
+        statusEl.className = 'status';
+        if (isError) statusEl.classList.add('error');
+        if (isSuccess) statusEl.classList.add('success');
+      }
+
+      function renderDatalist(datalistEl, options) {
+        datalistEl.innerHTML = '';
+        options.forEach((opt) => {
+          const option = document.createElement('option');
+          option.value = opt;
+          datalistEl.appendChild(option);
+        });
+      }
+
+      function parseLocaleNumber(value) {
+        if (value === null || value === undefined) return null;
+        if (typeof value === 'number') return value;
+        const cleaned = String(value).trim().replace(',', '.');
+        if (!cleaned) return null;
+        const num = Number(cleaned);
+        return Number.isNaN(num) ? NaN : num;
+      }
+
+      function formatLocaleNumber(value) {
+        if (value === null || value === undefined || Number.isNaN(value)) return '';
+        return String(value).replace('.', ',');
+      }
+
+      function hasMax3Decimals(num) {
+        return Math.abs(num * 1000 - Math.round(num * 1000)) < 1e-9;
+      }
+
+      function escapeHtml(value) {
+        return String(value)
+          .replaceAll('&', '&amp;')
+          .replaceAll('<', '&lt;')
+          .replaceAll('>', '&gt;')
+          .replaceAll('"', '&quot;')
+          .replaceAll("'", '&#039;');
+      }
+
+      function onBackendError(message, err) {
+        setLoading(false);
+        console.error(message, err);
+        setStatus(message, true);
+      }
+    </script>
+  </body>
+</html>
