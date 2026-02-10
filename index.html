@@ -340,6 +340,7 @@
               return;
             }
             state.items = (resp.details?.items || []).map((item, idx) => createUiItem(item, idx));
+            applyBaseIntegrityValidation(state.items);
             renderItems();
             updateRegisterButtonState();
             setStatus(state.items.length > 0 ? 'Preencha todos os Pedidos para registrar.' : 'NRI sem itens.', state.items.length === 0);
@@ -377,6 +378,7 @@
       function createUiItem(raw, idx) {
         return {
           id: idx,
+          rowIndexInNamedRange: Number(raw.rowIndexInNamedRange),
           cod: raw.cod ?? '',
           nome: raw.nome ?? '',
           un: raw.un ?? '',
@@ -385,8 +387,41 @@
           pedidoInput: '',
           pedidoNum: null,
           exceptionActive: false,
+          baseError: '',
           error: 'Pedido obrigatório.'
         };
+      }
+
+      function applyBaseIntegrityValidation(items) {
+        const nameCounts = {};
+
+        items.forEach((item) => {
+          const normalized = normalizeNameKey(item.nome);
+          if (normalized) {
+            nameCounts[normalized] = (nameCounts[normalized] || 0) + 1;
+          }
+        });
+
+        items.forEach((item) => {
+          const normalized = normalizeNameKey(item.nome);
+          if (!normalized) {
+            item.baseError = 'Nome vazio no REQ col C; corrija na planilha.';
+            item.valid = false;
+            return;
+          }
+
+          if (nameCounts[normalized] > 1) {
+            item.baseError = 'Nome duplicado no REQ para este NRI; corrija na planilha.';
+            item.valid = false;
+            return;
+          }
+
+          item.baseError = '';
+        });
+      }
+
+      function normalizeNameKey(name) {
+        return String(name || '').trim().toUpperCase();
       }
 
       function renderItems() {
@@ -401,10 +436,10 @@
             <td>${escapeHtml(item.un)}</td>
             <td>${escapeHtml(item.multiploRaw ?? '')}</td>
             <td>
-              <input type="text" inputmode="decimal" data-id="${item.id}" placeholder="0" />
-              <button class="exception-btn" data-exception-id="${item.id}">Exceção</button>
+              <input type="text" inputmode="decimal" data-id="${item.id}" placeholder="0" ${item.baseError ? 'disabled' : ''} />
+              <button class="exception-btn" data-exception-id="${item.id}" ${item.baseError ? 'disabled' : ''}>Exceção</button>
               <span class="exception-active" data-exception-label="${item.id}" style="display:none">Exceção ativa</span>
-              <span class="row-msg error" data-msg="${item.id}">${escapeHtml(item.error)}</span>
+              <span class="row-msg error" data-msg="${item.id}">${escapeHtml(item.baseError || item.error)}</span>
             </td>
           `;
           itemsBody.appendChild(tr);
@@ -455,6 +490,13 @@
       }
 
       function validateItem(item) {
+        if (item.baseError) {
+          item.pedidoNum = null;
+          item.error = item.baseError;
+          item.valid = false;
+          return;
+        }
+
         const text = (item.pedidoInput || '').trim();
         if (!text) {
           item.pedidoNum = null;
@@ -518,9 +560,10 @@
         const msg = itemsBody.querySelector(`[data-msg='${item.id}']`);
         const label = itemsBody.querySelector(`[data-exception-label='${item.id}']`);
         if (msg) {
-          msg.textContent = item.error || '';
-          msg.classList.toggle('error', !!item.error);
-          msg.classList.toggle('success', !item.error);
+          const currentMsg = item.baseError || item.error || '';
+          msg.textContent = currentMsg;
+          msg.classList.toggle('error', !!currentMsg);
+          msg.classList.toggle('success', !currentMsg);
         }
         if (label) {
           label.style.display = item.exceptionActive ? 'inline' : 'none';
@@ -529,7 +572,10 @@
 
       function updateRegisterButtonState() {
         const hasItems = state.items.length > 0;
-        const allFilled = hasItems && state.items.every((it) => (it.pedidoInput || '').trim() !== '');
+        const allFilled = hasItems && state.items.every((it) => {
+          if (it.baseError) return false;
+          return (it.pedidoInput || '').trim() !== '';
+        });
         const allValid = hasItems && state.items.every((it) => it.valid === true);
 
         registerBtn.disabled = !(allFilled && allValid);
@@ -551,6 +597,7 @@
           areaTrans: state.selectedArea,
           nri: state.selectedNri,
           items: state.items.map((item) => ({
+            rowIndexInNamedRange: item.rowIndexInNamedRange,
             cod: item.cod,
             nome: item.nome,
             un: item.un,
@@ -565,7 +612,11 @@
           .withSuccessHandler((resp) => {
             setLoading(false);
             if (!resp || !resp.ok) {
-              setStatus(resp?.message || 'Falha ao registrar envio.', true);
+              const details = resp?.details;
+              const msg = Array.isArray(details) && details.length
+                ? ((resp?.message || 'Falha ao registrar envio.') + ':\n- ' + details.join('\n- '))
+                : (resp?.message || 'Falha ao registrar envio.');
+              setStatus(msg, true);
               return;
             }
 
@@ -631,6 +682,7 @@
 
       function setStatus(text, isError = false, isSuccess = false) {
         statusEl.textContent = text || '';
+        statusEl.style.whiteSpace = 'pre-line';
         statusEl.className = 'status';
         if (isError) statusEl.classList.add('error');
         if (isSuccess) statusEl.classList.add('success');

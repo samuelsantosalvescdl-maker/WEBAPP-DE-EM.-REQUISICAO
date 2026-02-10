@@ -123,8 +123,14 @@ function registerEnvio(payload) {
       return fail_('Nenhum item enviado para registro.');
     }
 
+    const serializationErrors = findUnsupportedTypes_(payload);
+    if (serializationErrors.length > 0) {
+      return fail_('Payload contém tipo não suportado.', serializationErrors);
+    }
+
     const validatedItems = validatePayloadItems_(items);
     if (!validatedItems.ok) {
+      Logger.log('Payload inválido: ' + JSON.stringify(validatedItems.errors));
       return fail_('Payload inválido.', validatedItems.errors);
     }
 
@@ -135,33 +141,31 @@ function registerEnvio(payload) {
     }
 
     const reqValues = reqRange.getValues();
-    const updateMap = buildUpdateMap_(nri, validatedItems.value);
+    const integrityErrors = [];
 
-    const rowOffsetsToUpdate = [];
-    const updatedReqValues = reqValues.map(function(row) {
-      const rowNri = toTrimmedString_(row[0]);
-      const rowNome = toTrimmedString_(row[2]);
-
-      if (rowNri === nri && Object.prototype.hasOwnProperty.call(updateMap, rowNome)) {
-        row[9] = updateMap[rowNome]; // J
-        rowOffsetsToUpdate.push(true);
-      } else {
-        rowOffsetsToUpdate.push(false);
+    validatedItems.value.forEach(function(item, idx) {
+      const offset = item.rowIndexInNamedRange - 1;
+      if (offset < 0 || offset >= reqValues.length) {
+        integrityErrors.push('Item #' + (idx + 1) + ' com rowIndexInNamedRange fora do intervalo REQ.');
+        return;
       }
-      return row;
+
+      const rowNri = toTrimmedString_(reqValues[offset][0]); // A
+      if (rowNri !== nri) {
+        integrityErrors.push(
+          'Item #' + (idx + 1) + ' fora do NRI selecionado. Esperado: ' + nri + ', encontrado na linha: ' + rowNri
+        );
+        return;
+      }
+
+      reqValues[offset][9] = item.pedido; // J
     });
 
-    const expectedCount = Object.keys(updateMap).length;
-    const actualCount = rowOffsetsToUpdate.filter(Boolean).length;
-
-    if (actualCount !== expectedCount) {
-      return fail_('Nem todos os itens foram localizados no REQ para atualização.', {
-        expectedCount: expectedCount,
-        actualCount: actualCount
-      });
+    if (integrityErrors.length > 0) {
+      return fail_('Item fora do NRI/offset inválido.', integrityErrors);
     }
 
-    const jValues = updatedReqValues.map(function(row) {
+    const jValues = reqValues.map(function(row) {
       return [row[9]];
     });
 
@@ -211,7 +215,7 @@ function getReqRows_() {
 
 function validatePayloadItems_(items) {
   const errors = [];
-  const nameSet = {};
+  const rowIndexSet = {};
 
   const validated = items.map(function(item, idx) {
     const nome = toTrimmedString_(item.nome);
@@ -220,10 +224,16 @@ function validatePayloadItems_(items) {
     const hasException = Boolean(item.exceptionActive);
     const multiplo = normalizeNumber_(item.multiplo);
     const pedido = normalizeNumber_(item.pedido);
+    const rowIdx = Number(item.rowIndexInNamedRange);
 
-    if (!nome) {
-      errors.push('Item #' + (idx + 1) + ' sem Nome.');
+    if (!Number.isInteger(rowIdx) || rowIdx < 1) {
+      errors.push('Item #' + (idx + 1) + ' com rowIndexInNamedRange inválido.');
     }
+
+    if (rowIndexSet[rowIdx]) {
+      errors.push('rowIndexInNamedRange duplicado no payload: ' + rowIdx);
+    }
+    rowIndexSet[rowIdx] = true;
 
     if (!Object.prototype.hasOwnProperty.call(item, 'pedido')) {
       errors.push('Item #' + (idx + 1) + ' sem valor de Pedido.');
@@ -238,12 +248,8 @@ function validatePayloadItems_(items) {
       }
     }
 
-    if (nome && nameSet[nome]) {
-      errors.push('Nome duplicado no payload: ' + nome);
-    }
-    nameSet[nome] = true;
-
     return {
+      rowIndexInNamedRange: rowIdx,
       cod: cod,
       nome: nome,
       un: un,
@@ -286,12 +292,46 @@ function validatePedido_(pedido, multiplo, exceptionActive) {
   return { valid: true };
 }
 
-function buildUpdateMap_(nri, items) {
-  const map = {};
-  items.forEach(function(item) {
-    map[toTrimmedString_(item.nome)] = item.pedido;
-  });
-  return map;
+function findUnsupportedTypes_(value) {
+  const errors = [];
+  const seen = [];
+
+  function walk(current, path) {
+    if (current === null) return;
+
+    const currentType = typeof current;
+    if (currentType === 'function' || currentType === 'undefined' || currentType === 'symbol' || currentType === 'bigint') {
+      errors.push(path + ': tipo não suportado (' + currentType + ')');
+      return;
+    }
+
+    if (Object.prototype.toString.call(current) === '[object Date]') {
+      errors.push(path + ': tipo não suportado (Date)');
+      return;
+    }
+
+    if (currentType !== 'object') return;
+
+    if (seen.indexOf(current) !== -1) {
+      errors.push(path + ': referência circular não suportada');
+      return;
+    }
+    seen.push(current);
+
+    if (Array.isArray(current)) {
+      current.forEach(function(entry, idx) {
+        walk(entry, path + '[' + idx + ']');
+      });
+      return;
+    }
+
+    Object.keys(current).forEach(function(key) {
+      walk(current[key], path + '.' + key);
+    });
+  }
+
+  walk(value, 'payload');
+  return errors;
 }
 
 function createAndStorePdf_(data) {
